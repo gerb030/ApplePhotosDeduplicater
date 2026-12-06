@@ -8,8 +8,8 @@ struct SidebarView: View {
         List(selection: $session.filter) {
             Section("Current Batch") {
                 row("All Groups", "square.stack.3d.up", session.groups.count, .all)
-                row("To Review", "circle.dashed", session.groups.filter { $0.keeperID == nil }.count, .toReview)
-                row("Marked", "checkmark.circle", session.markedGroups.count, .marked)
+                row("To Review", "circle.dashed", session.groups.filter { !$0.isDecided }.count, .toReview)
+                row("Decided", "checkmark.circle", session.groups.filter(\.isDecided).count, .marked)
                 row("Not Duplicates", "xmark.circle", session.dismissed.count, .dismissed)
             }
             Section("History") {

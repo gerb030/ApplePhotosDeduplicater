@@ -9,8 +9,8 @@ struct PhotoTile: View {
 
     static let height: CGFloat = 190
 
-    private var isKeeper: Bool { group.keeperID == photo.id }
-    private var isMarked: Bool { group.keeperID != nil && !isKeeper }
+    private var isKeeper: Bool { group.keeperIDs.contains(photo.id) }
+    private var isMarked: Bool { group.markedForDeletion.contains(photo.id) }
     private var isFocused: Bool { session.focusedPhotoID == photo.id && session.focusedGroupID == group.id }
     private var index: Int { (group.photos.firstIndex(of: photo) ?? 0) + 1 }
     private var sharpness: Int { group.relativeSharpness[photo.id] ?? 0 }
@@ -51,20 +51,26 @@ struct PhotoTile: View {
         .shadow(color: .black.opacity(hovering ? 0.25 : 0.1), radius: hovering ? 6 : 2, y: 1)
         .scaleEffect(hovering ? 1.015 : 1)
         .animation(.snappy(duration: 0.15), value: hovering)
-        .animation(.snappy(duration: 0.2), value: group.keeperID)
+        .animation(.snappy(duration: 0.2), value: group.decision)
         .contentShape(.rect)
         .onHover { hovering = $0 }
         .onTapGesture(count: 2) { session.previewPhotoID = photo.id }
         .onTapGesture {
             session.focusedGroupID = group.id
             session.focusedPhotoID = photo.id
-            session.keep(photo.id, in: group)
+            if NSEvent.modifierFlags.contains(.command) {
+                session.toggleKeep(photo.id, in: group)
+            } else {
+                session.keep(photo.id, in: group)
+            }
         }
         .contextMenu {
-            Button(isKeeper ? "Don’t Keep" : "Keep This One") { session.keep(photo.id, in: group) }
+            Button("Keep Only This One") { session.keep(photo.id, in: group) }
+            Button(isKeeper ? "Don’t Keep This One" : "Also Keep This One") { session.toggleKeep(photo.id, in: group) }
+            Divider()
             Button("Preview") { session.previewPhotoID = photo.id }
         }
-        .help("Click to keep this photo and mark the others. Double-click to preview.")
+        .help("Click to keep only this photo. ⌘-click to keep several. Double-click to preview.")
     }
 
     private var borderColor: Color {

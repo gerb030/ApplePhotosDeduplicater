@@ -29,9 +29,43 @@ struct BatchRecord: Codable, Identifiable, Hashable {
 
 struct DeletionRecord: Codable {
     var date: Date
-    var keeperID: String
+    /// Photos kept from the group; empty when the whole group was deleted.
+    var keeperIDs: [String]
     var deletedIDs: [String]
     var dryRun: Bool
+
+    init(date: Date, keeperIDs: [String], deletedIDs: [String], dryRun: Bool) {
+        self.date = date
+        self.keeperIDs = keeperIDs
+        self.deletedIDs = deletedIDs
+        self.dryRun = dryRun
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case date, keeperIDs, deletedIDs, dryRun
+        /// Version 0.1 stored a single keeper.
+        case keeperID
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        date = try container.decode(Date.self, forKey: .date)
+        deletedIDs = try container.decode([String].self, forKey: .deletedIDs)
+        dryRun = try container.decode(Bool.self, forKey: .dryRun)
+        if let ids = try container.decodeIfPresent([String].self, forKey: .keeperIDs) {
+            keeperIDs = ids
+        } else {
+            keeperIDs = try container.decodeIfPresent(String.self, forKey: .keeperID).map { [$0] } ?? []
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(date, forKey: .date)
+        try container.encode(keeperIDs, forKey: .keeperIDs)
+        try container.encode(deletedIDs, forKey: .deletedIDs)
+        try container.encode(dryRun, forKey: .dryRun)
+    }
 }
 
 @MainActor

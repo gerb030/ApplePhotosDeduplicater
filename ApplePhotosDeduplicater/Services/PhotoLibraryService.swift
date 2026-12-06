@@ -17,9 +17,9 @@ struct PhotoLibraryService: Sendable {
         var includeScreenshots: Bool
     }
 
-    /// A keeper and the photos to move to Recently Deleted.
+    /// The photos kept from a group (possibly none) and the photos to move to Recently Deleted.
     struct Resolution: Sendable {
-        let keeperID: String
+        let keeperIDs: [String]
         let deleteIDs: [String]
     }
 
@@ -116,8 +116,9 @@ struct PhotoLibraryService: Sendable {
     // MARK: Writing
 
     /// Moves every `deleteIDs` photo to Recently Deleted in one change, so macOS asks for confirmation once.
-    /// With `transferMetadata`, the keeper first becomes a favourite if any deleted photo was one, and joins the
-    /// regular albums the deleted photos were in. All or nothing: if you decline the macOS prompt, nothing changes.
+    /// With `transferMetadata`, each kept photo of a group first becomes a favourite if any deleted photo of that
+    /// group was one, and joins the regular albums those photos were in. Groups deleted entirely have no keeper,
+    /// so nothing is transferred. All or nothing: if you decline the macOS prompt, nothing changes.
     func apply(_ resolutions: [Resolution], transferMetadata: Bool) async throws {
         let plan = ChangePlan(resolutions: resolutions, transferMetadata: transferMetadata)
         try await PHPhotoLibrary.shared().performChanges {
@@ -136,20 +137,20 @@ private final class ChangePlan: @unchecked Sendable {
     init(resolutions: [PhotoLibraryService.Resolution], transferMetadata: Bool) {
         toDelete = PHAsset.fetchAssets(withLocalIdentifiers: resolutions.flatMap(\.deleteIDs), options: nil)
         guard transferMetadata else { return }
-        for resolution in resolutions {
-            guard let keeper = PHAsset.fetchAssets(withLocalIdentifiers: [resolution.keeperID], options: nil).firstObject
-            else { continue }
-            let keeperAlbums = Self.regularAlbums(containing: keeper)
+        for resolution in resolutions where !resolution.keeperIDs.isEmpty {
             var anyFavourite = false
             var albums: [String: PHAssetCollection] = [:]
             PHAsset.fetchAssets(withLocalIdentifiers: resolution.deleteIDs, options: nil).enumerateObjects { asset, _, _ in
                 if asset.isFavorite { anyFavourite = true }
-                for (id, album) in Self.regularAlbums(containing: asset) where keeperAlbums[id] == nil {
-                    albums[id] = album
+                for (id, album) in Self.regularAlbums(containing: asset) { albums[id] = album }
+            }
+            PHAsset.fetchAssets(withLocalIdentifiers: resolution.keeperIDs, options: nil).enumerateObjects { keeper, _, _ in
+                if anyFavourite && !keeper.isFavorite { self.favourites.append(keeper) }
+                let keeperAlbums = Self.regularAlbums(containing: keeper)
+                for (id, album) in albums where keeperAlbums[id] == nil {
+                    self.albumAdditions.append((album: album, keeper: keeper))
                 }
             }
-            if anyFavourite && !keeper.isFavorite { favourites.append(keeper) }
-            albumAdditions += albums.values.map { (album: $0, keeper: keeper) }
         }
     }
 

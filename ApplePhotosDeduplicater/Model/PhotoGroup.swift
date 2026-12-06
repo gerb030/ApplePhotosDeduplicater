@@ -14,9 +14,17 @@ final class PhotoGroup: Identifiable {
     let relativeSharpness: [String: Int]
     /// Position in the batch list, starting at 1.
     var number = 0
-    /// The photo you chose to keep; the others are marked for deletion. nil = undecided.
-    var keeperID: String?
+    /// What you decided for this group.
+    var decision: Decision = .undecided
     var verdicts: [JudgeKind: VerdictState] = [:]
+
+    enum Decision: Equatable {
+        case undecided
+        /// Keep these photos; the rest of the group is marked for deletion.
+        case keep(Set<String>)
+        /// Delete every photo in the group.
+        case deleteAll
+    }
 
     init(photos: [PhotoItem], sharpness: [String: Double]) {
         self.photos = photos
@@ -34,9 +42,26 @@ final class PhotoGroup: Identifiable {
         photos.max { (relativeSharpness[$0.id] ?? 0) < (relativeSharpness[$1.id] ?? 0) }?.id ?? photos[0].id
     }
 
+    var isDecided: Bool { decision != .undecided }
+
+    var keeperIDs: Set<String> {
+        if case .keep(let ids) = decision { return ids }
+        return []
+    }
+
+    /// Photos that will move to Recently Deleted, in group order.
     var markedForDeletion: [String] {
-        guard let keeperID else { return [] }
-        return photos.map(\.id).filter { $0 != keeperID }
+        switch decision {
+        case .undecided: []
+        case .keep(let keep): photos.map(\.id).filter { !keep.contains($0) }
+        case .deleteAll: photos.map(\.id)
+        }
+    }
+
+    /// Kept photos, in group order.
+    var orderedKeeperIDs: [String] {
+        let keep = keeperIDs
+        return photos.map(\.id).filter { keep.contains($0) }
     }
 
     /// Seconds between the first and last shot.

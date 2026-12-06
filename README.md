@@ -8,7 +8,7 @@ A native macOS app that finds near-duplicate photos in your Apple Photos library
 2. **Group, on-device.** Photos taken within *Photos grouping based on time taken* (default 30 s) of each other are compared with Apple's Vision feature prints. Photos that look alike, or that belong to the same burst, form a group. The similarity threshold is in Settings.
 3. **Measure sharpness.** Each photo gets a sharpness score (variance of the Laplacian over its sharpest regions), shown as a meter on every thumbnail.
 4. **Ask a model.** Each group goes to a vision model, which checks for motion blur, camera shake and missed focus and suggests the sharpest photo (★). By default this is your local Qwen4 model; you can switch to Claude or compare two models side by side.
-5. **You decide.** Click the photo to keep. Nothing is deleted until you click **Move N to Recently Deleted…**, check the summary, and confirm the macOS prompt. That is one confirmation per batch.
+5. **You decide.** Click the photo to keep (⌘-click to keep several), or delete the whole group. Nothing is deleted until you click **Move N to Recently Deleted…**, check the summary, and confirm the macOS prompt. That is one confirmation per batch.
 
 Groups you mark **Not Duplicates** are remembered and won't come back. Model answers are cached, so re-analysing doesn't ask again.
 
@@ -46,7 +46,9 @@ This builds the Release version, signs it for this Mac only (ad-hoc) and install
 
 | Action | Mouse | Keyboard |
 |---|---|---|
-| Keep a photo (marks the rest) | Click it | ← → to choose, Return |
+| Keep only this photo (marks the rest) | Click it | ← → to choose, Return |
+| Keep several photos | ⌘-click each | ⌘Return |
+| Delete the whole group | *Delete Both* / *Delete All* | D |
 | Move between groups | Scroll | ↑ ↓ |
 | Look closer | Double-click | Space |
 | Not duplicates | *Not Duplicates* | N |

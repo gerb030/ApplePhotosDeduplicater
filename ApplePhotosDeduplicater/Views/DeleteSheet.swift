@@ -88,6 +88,14 @@ struct DeleteSheet: View {
         if settings.transferMetadata {
             text += " The photos you keep become favourites and join albums where a deleted photo was a favourite or in an album."
         }
+        let favourites = session.markedFavouriteCount
+        let deletedEntirely = session.markedGroups.filter { $0.decision == .deleteAll }.count
+        if deletedEntirely > 0 {
+            text += "\n\n\(deletedEntirely) group\(deletedEntirely == 1 ? " is" : "s are") deleted entirely."
+        }
+        if favourites > 0 {
+            text += " \(favourites) of the photos \(favourites == 1 ? "is a favourite" : "are favourites")."
+        }
         return text
     }
 

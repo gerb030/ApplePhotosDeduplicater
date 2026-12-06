@@ -38,7 +38,14 @@ struct GroupListView: View {
                 .onKeyPress(.upArrow) { session.moveGroupFocus(by: -1); return .handled }
                 .onKeyPress(.rightArrow) { session.movePhotoFocus(by: 1); return .handled }
                 .onKeyPress(.leftArrow) { session.movePhotoFocus(by: -1); return .handled }
-                .onKeyPress(.return) { session.keepFocused(); return .handled }
+                .onKeyPress(keys: [.return]) { press in
+                    if press.modifiers.contains(.command) { session.toggleKeepFocused() } else { session.keepFocused() }
+                    return .handled
+                }
+                .onKeyPress(characters: CharacterSet(charactersIn: "dD")) { _ in
+                    session.deleteAllFocused()
+                    return .handled
+                }
                 .onKeyPress(.space) {
                     session.previewPhotoID = session.focusedPhotoID
                     return session.focusedPhotoID == nil ? .ignored : .handled

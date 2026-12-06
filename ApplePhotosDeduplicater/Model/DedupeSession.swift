@@ -77,13 +77,21 @@ final class DedupeSession {
     var visibleGroups: [PhotoGroup] {
         switch filter {
         case .all: groups
-        case .toReview: groups.filter { $0.keeperID == nil }
-        case .marked: groups.filter { $0.keeperID != nil }
+        case .toReview: groups.filter { !$0.isDecided }
+        case .marked: groups.filter { $0.isDecided }
         case .dismissed: dismissed
         }
     }
 
-    var markedGroups: [PhotoGroup] { groups.filter { $0.keeperID != nil } }
+    /// Groups with at least one photo marked for deletion.
+    var markedGroups: [PhotoGroup] { groups.filter { !$0.markedForDeletion.isEmpty } }
+    /// Marked photos that are favourites; shown as a warning before deleting.
+    var markedFavouriteCount: Int {
+        markedGroups.reduce(0) { total, group in
+            let marked = Set(group.markedForDeletion)
+            return total + group.photos.filter { marked.contains($0.id) && $0.isFavorite }.count
+        }
+    }
     var markedCount: Int { groups.reduce(0) { $0 + $1.markedForDeletion.count } }
     var reachedEnd: Bool { store.state.reachedEnd }
     var nextBatchStartsBefore: Date? { store.state.cursor }
@@ -407,18 +415,31 @@ final class DedupeSession {
 
     // MARK: Decisions
 
-    /// Keep this photo; the rest of the group is marked for deletion. Choosing the current keeper again undoes it.
+    /// Click: keep only this photo and mark the rest. Clicking the only keeper again undoes the decision.
     func keep(_ photoID: String, in group: PhotoGroup) {
-        group.keeperID = group.keeperID == photoID ? nil : photoID
+        group.decision = group.decision == .keep([photoID]) ? .undecided : .keep([photoID])
+    }
+
+    /// ⌘-click: add this photo to the photos you keep, or take it out again. Removing the last keeper undoes the
+    /// decision.
+    func toggleKeep(_ photoID: String, in group: PhotoGroup) {
+        var keep = group.keeperIDs
+        if keep.contains(photoID) { keep.remove(photoID) } else { keep.insert(photoID) }
+        group.decision = keep.isEmpty ? .undecided : .keep(keep)
+    }
+
+    /// "Delete Both" / "Delete All": mark every photo of the group. Choosing it again undoes it.
+    func deleteAll(_ group: PhotoGroup) {
+        group.decision = group.decision == .deleteAll ? .undecided : .deleteAll
     }
 
     func clearDecision(_ group: PhotoGroup) {
-        group.keeperID = nil
+        group.decision = .undecided
     }
 
     /// "Not duplicates": hide the group, now and in later batches.
     func dismiss(_ group: PhotoGroup) {
-        group.keeperID = nil
+        group.decision = .undecided
         groups.removeAll { $0.id == group.id }
         dismissed.append(group)
         store.update { $0.dismissedGroups.insert(group.key) }
@@ -434,14 +455,14 @@ final class DedupeSession {
 
     /// Discards every mark in this batch.
     func discardMarks() {
-        for group in groups { group.keeperID = nil }
+        for group in groups { group.decision = .undecided }
     }
 
     /// Moves all marked photos to Recently Deleted (or, in dry-run mode, only pretends to). Returns a summary.
     func applyMarked() async -> String {
         let resolved = markedGroups
-        let resolutions = resolved.compactMap { group in
-            group.keeperID.map { PhotoLibraryService.Resolution(keeperID: $0, deleteIDs: group.markedForDeletion) }
+        let resolutions = resolved.map { group in
+            PhotoLibraryService.Resolution(keeperIDs: group.orderedKeeperIDs, deleteIDs: group.markedForDeletion)
         }
         let count = resolutions.reduce(0) { $0 + $1.deleteIDs.count }
         guard count > 0 else { return "Nothing is marked." }
@@ -460,7 +481,7 @@ final class DedupeSession {
         store.update { state in
             for resolution in resolutions {
                 state.deletions.append(DeletionRecord(
-                    date: .now, keeperID: resolution.keeperID, deletedIDs: resolution.deleteIDs, dryRun: dryRun
+                    date: .now, keeperIDs: resolution.keeperIDs, deletedIDs: resolution.deleteIDs, dryRun: dryRun
                 ))
             }
         }
@@ -490,8 +511,12 @@ final class DedupeSession {
         guard !list.isEmpty else { return }
         let current = list.firstIndex { $0.id == focusedGroupID } ?? (delta > 0 ? -1 : list.count)
         let next = list[min(max(current + delta, 0), list.count - 1)]
-        focusedGroupID = next.id
-        focusedPhotoID = next.keeperID ?? suggestedKeeper(for: next)
+        focusGroup(next)
+    }
+
+    private func focusGroup(_ group: PhotoGroup) {
+        focusedGroupID = group.id
+        focusedPhotoID = group.orderedKeeperIDs.first ?? suggestedKeeper(for: group)
     }
 
     func movePhotoFocus(by delta: Int) {
@@ -505,10 +530,23 @@ final class DedupeSession {
         (groups + dismissed).first { $0.id == focusedGroupID }
     }
 
-    /// Return key: keep the focused photo and move on to the next group.
+    /// Return: keep only the focused photo and move on to the next group.
     func keepFocused() {
         guard let group = focusedGroup, let photoID = focusedPhotoID else { return moveGroupFocus(by: 1) }
-        group.keeperID = photoID
+        group.decision = .keep([photoID])
+        moveGroupFocus(by: 1)
+    }
+
+    /// ⌘Return: add the focused photo to the photos you keep (or take it out), staying on this group.
+    func toggleKeepFocused() {
+        guard let group = focusedGroup, let photoID = focusedPhotoID else { return }
+        toggleKeep(photoID, in: group)
+    }
+
+    /// D: mark every photo of the focused group and move on.
+    func deleteAllFocused() {
+        guard let group = focusedGroup, groups.contains(where: { $0.id == group.id }) else { return }
+        group.decision = .deleteAll
         moveGroupFocus(by: 1)
     }
 
@@ -518,10 +556,6 @@ final class DedupeSession {
         let index = list.firstIndex { $0.id == group.id } ?? 0
         dismiss(group)
         let remaining = visibleGroups
-        if !remaining.isEmpty {
-            let next = remaining[min(index, remaining.count - 1)]
-            focusedGroupID = next.id
-            focusedPhotoID = next.keeperID ?? suggestedKeeper(for: next)
-        }
+        if !remaining.isEmpty { focusGroup(remaining[min(index, remaining.count - 1)]) }
     }
 }

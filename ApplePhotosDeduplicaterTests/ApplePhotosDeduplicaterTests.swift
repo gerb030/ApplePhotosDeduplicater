@@ -129,3 +129,72 @@ struct QwenLiveTests {
         #expect(verdict.blurry.contains(1))
     }
 }
+
+// MARK: - Decisions
+
+@MainActor
+struct DecisionTests {
+    let session: DedupeSession
+    let group: PhotoGroup
+
+    init() {
+        let suite = "DecisionTests-\(UUID().uuidString)"
+        let storeURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(suite).json")
+        session = DedupeSession(settings: AppSettings(defaults: UserDefaults(suiteName: suite)!), store: ReviewStore(url: storeURL))
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let photos = ["a", "b", "c"].enumerated().map { index, id in
+            PhotoItem(id: id, creationDate: date.addingTimeInterval(Double(index)), burstIdentifier: nil,
+                      isFavorite: id == "c", pixelWidth: 4, pixelHeight: 3)
+        }
+        group = PhotoGroup(photos: photos, sharpness: ["a": 1, "b": 2, "c": 3])
+    }
+
+    @Test func clickKeepsOnlyThatPhoto() {
+        session.keep("b", in: group)
+        #expect(group.keeperIDs == ["b"])
+        #expect(group.markedForDeletion == ["a", "c"])
+        session.keep("a", in: group)
+        #expect(group.markedForDeletion == ["b", "c"])
+        session.keep("a", in: group)
+        #expect(group.decision == .undecided)
+    }
+
+    @Test func commandClickKeepsSeveral() {
+        session.keep("a", in: group)
+        session.toggleKeep("c", in: group)
+        #expect(group.orderedKeeperIDs == ["a", "c"])
+        #expect(group.markedForDeletion == ["b"])
+        session.toggleKeep("a", in: group)
+        session.toggleKeep("c", in: group)
+        #expect(group.decision == .undecided)
+    }
+
+    @Test func deleteAllMarksEveryPhoto() {
+        session.keep("a", in: group)
+        session.deleteAll(group)
+        #expect(group.keeperIDs.isEmpty)
+        #expect(group.markedForDeletion == ["a", "b", "c"])
+        session.deleteAll(group)
+        #expect(group.decision == .undecided)
+    }
+}
+
+struct DeletionRecordTests {
+    @Test func readsTheSingleKeeperFormatOfVersion01() throws {
+        let json = #"{"date": "2026-12-06T12:00:00Z", "keeperID": "k", "deletedIDs": ["x"], "dryRun": false}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let record = try decoder.decode(DeletionRecord.self, from: Data(json.utf8))
+        #expect(record.keeperIDs == ["k"])
+        let roundTrip = try decoder.decode(DeletionRecord.self, from: JSONEncoder.iso8601.encode(record))
+        #expect(roundTrip.keeperIDs == ["k"])
+    }
+}
+
+private extension JSONEncoder {
+    static var iso8601: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return encoder
+    }
+}

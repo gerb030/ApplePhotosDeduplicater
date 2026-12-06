@@ -36,8 +36,8 @@ struct GroupCard: View {
                 .font(.headline)
             Text(details)
                 .foregroundStyle(.secondary)
-            if group.keeperID != nil {
-                Label("\(group.markedForDeletion.count) marked", systemImage: "trash")
+            if let badge = decisionBadge {
+                Label(badge, systemImage: "trash")
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -48,19 +48,38 @@ struct GroupCard: View {
             if isDismissed {
                 Button("These Are Duplicates") { session.restore(group) }
             } else {
-                if group.keeperID != nil {
+                if group.isDecided {
                     Button("Clear") { session.clearDecision(group) }
+                        .help("Undo your choice for this group")
                 } else {
                     Button("Keep Suggested") {
                         session.keep(session.suggestedKeeper(for: group), in: group)
                     }
                     .help("Keep the photo marked with a star and mark the rest for deletion")
                 }
+                Button(group.photos.count == 2 ? "Delete Both" : "Delete All \(group.photos.count)") {
+                    session.deleteAll(group)
+                }
+                .help("Mark every photo in this group for deletion (D)")
+                .disabled(group.decision == .deleteAll)
                 Button("Not Duplicates") { session.dismiss(group) }
                     .help("Hide this group, now and in later batches (N)")
             }
         }
         .controlSize(.small)
+    }
+
+    private var decisionBadge: String? {
+        switch group.decision {
+        case .undecided:
+            return nil
+        case .deleteAll:
+            return group.photos.count == 2 ? "Both marked" : "All \(group.photos.count) marked"
+        case .keep(let keep):
+            let marked = group.markedForDeletion.count
+            if marked == 0 { return nil }
+            return keep.count > 1 ? "Keeping \(keep.count) · \(marked) marked" : "\(marked) marked"
+        }
     }
 
     private var details: String {

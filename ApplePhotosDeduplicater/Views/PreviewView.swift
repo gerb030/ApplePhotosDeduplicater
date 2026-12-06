@@ -36,12 +36,18 @@ struct PreviewView: View {
                 Spacer()
                 Button("Previous") { step(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
                 Button("Next") { step(1) }.keyboardShortcut(.rightArrow, modifiers: [])
-                Button(group?.keeperID == photoID ? "Kept" : "Keep This One") {
-                    if let group, group.keeperID != photoID { session.keep(photoID, in: group) }
-                    dismiss()
+                if let group {
+                    let isKeeper = group.keeperIDs.contains(photoID)
+                    Button(isKeeper ? "Don’t Keep" : "Also Keep") { session.toggleKeep(photoID, in: group) }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .help("Keep several photos of this group (⌘Return)")
+                    Button("Keep Only This One") {
+                        group.decision = .keep([photoID])
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
                 }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
                 Button("Close") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
