@@ -54,9 +54,9 @@ struct GroupListView: View {
                     session.dismissFocused()
                     return .handled
                 }
-                .onChange(of: session.focusedGroupID) { _, id in
-                    guard let id else { return }
-                    withAnimation(.snappy) { proxy.scrollTo(id, anchor: .center) }
+                .onChange(of: session.scrollRequest) { _, request in
+                    guard let request else { return }
+                    withAnimation(.snappy) { proxy.scrollTo(request.groupID, anchor: .center) }
                 }
                 .onAppear { listFocused = true }
             }

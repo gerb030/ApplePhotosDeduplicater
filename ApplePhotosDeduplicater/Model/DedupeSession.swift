@@ -37,6 +37,12 @@ final class DedupeSession {
     private(set) var images: [String: NSImage] = [:]
     var filter: Filter = .all
     var focusedGroupID: String?
+    /// Set when keyboard navigation should bring a group into view. Clicks never scroll the list.
+    private(set) var scrollRequest: ScrollRequest?
+    struct ScrollRequest: Equatable {
+        let groupID: String
+        let token = UUID()
+    }
     var focusedPhotoID: String?
     var previewPhotoID: String?
     var errorMessage: String?
@@ -439,11 +445,22 @@ final class DedupeSession {
 
     /// "Not duplicates": hide the group, now and in later batches.
     func dismiss(_ group: PhotoGroup) {
+        let index = visibleGroups.firstIndex { $0.id == group.id }
         group.decision = .undecided
         groups.removeAll { $0.id == group.id }
         dismissed.append(group)
         store.update { $0.dismissedGroups.insert(group.key) }
-        if focusedGroupID == group.id { focusedGroupID = groups.first?.id }
+        // Hand focus to the group that slides into its place, so the list stays where it was.
+        if focusedGroupID == group.id {
+            let remaining = visibleGroups
+            if let index, !remaining.isEmpty {
+                let next = remaining[min(index, remaining.count - 1)]
+                focusedGroupID = next.id
+                focusedPhotoID = next.orderedKeeperIDs.first ?? suggestedKeeper(for: next)
+            } else {
+                focusedGroupID = nil
+            }
+        }
     }
 
     func restore(_ group: PhotoGroup) {
@@ -517,6 +534,7 @@ final class DedupeSession {
     private func focusGroup(_ group: PhotoGroup) {
         focusedGroupID = group.id
         focusedPhotoID = group.orderedKeeperIDs.first ?? suggestedKeeper(for: group)
+        scrollRequest = ScrollRequest(groupID: group.id)
     }
 
     func movePhotoFocus(by delta: Int) {
@@ -552,10 +570,7 @@ final class DedupeSession {
 
     func dismissFocused() {
         guard let group = focusedGroup, groups.contains(where: { $0.id == group.id }) else { return }
-        let list = visibleGroups
-        let index = list.firstIndex { $0.id == group.id } ?? 0
         dismiss(group)
-        let remaining = visibleGroups
-        if !remaining.isEmpty { focusGroup(remaining[min(index, remaining.count - 1)]) }
+        if let next = focusedGroup { focusGroup(next) }
     }
 }
