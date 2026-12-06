@@ -24,6 +24,14 @@ Groups you mark **Not Duplicates** are remembered and won't come back. Model ans
 2. Select the **ApplePhotosDeduplicater** target › **Signing & Capabilities** and choose your team (a free Personal Team works).
 3. Press ⌘R. On the first analysis, macOS asks for access to your Photos library.
 
+### Install a copy for everyday use
+
+```sh
+scripts/build-local.sh --install
+```
+
+This builds the Release version, signs it for this Mac only (ad-hoc) and installs it in `/Applications`. An ad-hoc signature has no certificate that can expire, and an app you build yourself is never quarantined, so macOS keeps opening it without warnings. After installing a new build, macOS asks for Photos access once more.
+
 ## First run: try it safely
 
 **Dry run** is on by default: the app shows what it *would* delete and deletes nothing. To try it:
