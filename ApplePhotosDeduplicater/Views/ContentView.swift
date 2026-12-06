@@ -109,12 +109,14 @@ struct BatchControls: View {
             HStack(spacing: 6) {
                 Text("Photos to analyse")
                     .foregroundStyle(.secondary)
-                TextField("Photos", value: $settings.batchSize, format: .number)
+                TextField("Photos", value: $settings.batchSize, format: .number.grouping(.never))
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
-                    .frame(width: 58)
-                Stepper("Photos to analyse", value: $settings.batchSize, in: 50...10_000, step: 100)
-                    .labelsHidden()
+                    .frame(width: 64)
+                    .onChange(of: settings.batchSize) { _, value in
+                        let clamped = min(max(value, 10), 10_000)
+                        if clamped != value { settings.batchSize = clamped }
+                    }
             }
             .help("How many photos to analyse per batch, newest first")
             .disabled(session.isAnalysing)
