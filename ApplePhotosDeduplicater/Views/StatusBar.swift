@@ -6,6 +6,17 @@ struct StatusBar: View {
     @Binding var showDeleteSheet: Bool
 
     var body: some View {
+        VStack(spacing: 0) {
+            if let judging = session.judging {
+                JudgingProgress(progress: judging, models: settings.modelMenuTitle)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            bar
+        }
+        .animation(.snappy, value: session.judging == nil)
+    }
+
+    private var bar: some View {
         HStack(spacing: 16) {
             HStack(spacing: 8) {
                 Image(systemName: session.markedCount > 0 ? "trash" : "trash.slash")
@@ -68,13 +79,32 @@ struct StatusBar: View {
                 .frame(width: 120)
             Text("Analysing \(done)/\(total)").foregroundStyle(.secondary).monospacedDigit()
         default:
-            if let judging = session.judging {
-                ProgressView(value: Double(judging.done), total: Double(max(judging.total, 1)))
-                    .frame(width: 120)
-                Text("\(settings.modelMenuTitle): \(judging.done)/\(judging.total) groups")
+            EmptyView()
+        }
+    }
+}
+
+/// The model's progress through the batch, shown above the status bar while it works.
+private struct JudgingProgress: View {
+    let progress: DedupeSession.Progress
+    let models: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("\(models) is checking groups", systemImage: "sparkles")
                     .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(progress.done) out of \(progress.total) groups processed")
                     .monospacedDigit()
             }
+            ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
+                .progressViewStyle(.linear)
         }
+        .font(.callout)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 }

@@ -361,7 +361,10 @@ final class DedupeSession {
         }
         guard !judges.isEmpty else { return }
 
-        judging = Progress(done: 0, total: pending.count)
+        // Count the whole batch, so groups answered earlier (cached) show as already processed.
+        let total = groups.count
+        let alreadyDone = total - pending.count
+        judging = Progress(done: alreadyDone, total: total)
         judgingTask = Task {
             var failuresInARow: [JudgeKind: Int] = [:]
             for (index, group) in pending.enumerated() {
@@ -371,7 +374,10 @@ final class DedupeSession {
                     images: photos.compactMap { measurements[$0.id]?.jpeg },
                     relativeSharpness: photos.map { group.relativeSharpness[$0.id] ?? 0 }
                 )
-                guard input.images.count == photos.count else { continue }
+                guard input.images.count == photos.count else {
+                    judging = Progress(done: alreadyDone + index + 1, total: total)
+                    continue
+                }
 
                 await withTaskGroup(of: (JudgeKind, Result<Verdict, any Error>).self) { taskGroup in
                     for (kind, judge) in judges
@@ -403,7 +409,7 @@ final class DedupeSession {
                         }
                     }
                 }
-                judging = Progress(done: index + 1, total: pending.count)
+                judging = Progress(done: alreadyDone + index + 1, total: total)
             }
             if !Task.isCancelled { judging = nil }
         }
