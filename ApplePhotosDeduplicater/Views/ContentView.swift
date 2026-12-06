@@ -102,6 +102,9 @@ struct PreviewItem: Identifiable {
 struct BatchControls: View {
     @Environment(AppSettings.self) private var settings
     @Environment(DedupeSession.self) private var session
+    /// What's in the field. Only digits are accepted; any whole number above zero is used as typed.
+    @State private var batchText = ""
+    @FocusState private var batchFieldFocused: Bool
 
     var body: some View {
         @Bindable var settings = settings
@@ -109,13 +112,23 @@ struct BatchControls: View {
             HStack(spacing: 6) {
                 Text("Photos to analyse")
                     .foregroundStyle(.secondary)
-                TextField("Photos", value: $settings.batchSize, format: .number.grouping(.never))
+                TextField("Photos", text: $batchText, prompt: Text("500"))
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
-                    .frame(width: 64)
-                    .onChange(of: settings.batchSize) { _, value in
-                        let clamped = min(max(value, 10), 10_000)
-                        if clamped != value { settings.batchSize = clamped }
+                    .frame(width: 72)
+                    .focused($batchFieldFocused)
+                    .onAppear { batchText = String(settings.batchSize) }
+                    .onChange(of: batchText) { _, text in
+                        let digits = text.filter(\.isASCII).filter(\.isNumber)
+                        if digits != text {
+                            batchText = digits
+                        } else if let value = Int(digits), value > 0 {
+                            settings.batchSize = value
+                        }
+                    }
+                    .onSubmit { showStoredBatchSize() }
+                    .onChange(of: batchFieldFocused) { _, focused in
+                        if !focused { showStoredBatchSize() }
                     }
             }
             .help("How many photos to analyse per batch, newest first")
@@ -136,6 +149,11 @@ struct BatchControls: View {
         .font(.callout)
         .padding(.horizontal, 8)
         .fixedSize()
+    }
+
+    /// When you leave the field empty (or 0), show the last number that was used.
+    private func showStoredBatchSize() {
+        if Int(batchText).map({ $0 > 0 }) != true { batchText = String(settings.batchSize) }
     }
 
     static func format(_ seconds: Double) -> String {
