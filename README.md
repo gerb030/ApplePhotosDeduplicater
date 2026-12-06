@@ -10,7 +10,7 @@ A native macOS app that finds near-duplicate photos in your Apple Photos library
 4. **Ask a model.** Each group goes to a vision model, which checks for motion blur, camera shake and missed focus and suggests the sharpest photo (★). By default this is your local Qwen4 model; you can switch to Claude or compare two models side by side.
 5. **You decide.** Click the photo to keep (⌘-click to keep several), or delete the whole group. Nothing is deleted until you click **Move N to Recently Deleted…**, check the summary, and confirm the macOS prompt. That is one confirmation per batch.
 
-Groups you mark **Not Duplicates** are remembered and won't come back. Model answers are cached, so re-analysing doesn't ask again.
+Groups you mark **Not Duplicates**, and real near-duplicates you **Ignore** because you want to keep every photo, are remembered and won't come back. Both have their own list in the sidebar, where you can bring a group back. Model answers are cached, so re-analysing doesn't ask again.
 
 ## Requirements
 
@@ -51,6 +51,7 @@ This builds the Release version, signs it for this Mac only (ad-hoc) and install
 | Delete the whole group | *Delete Both* / *Delete All* | D |
 | Move between groups | Scroll | ↑ ↓ |
 | Look closer | Double-click | Space |
+| Keep every photo of a group | *Ignore* | I |
 | Not duplicates | *Not Duplicates* | N |
 | Next batch | *Next Batch* | ⌘R |
 | Stop | *Stop* | ⌘. |

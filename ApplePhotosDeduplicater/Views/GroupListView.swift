@@ -54,6 +54,10 @@ struct GroupListView: View {
                     session.dismissFocused()
                     return .handled
                 }
+                .onKeyPress(characters: CharacterSet(charactersIn: "iI")) { _ in
+                    session.ignoreFocused()
+                    return .handled
+                }
                 .onChange(of: session.scrollRequest) { _, request in
                     guard let request else { return }
                     withAnimation(.snappy) { proxy.scrollTo(request.groupID, anchor: .center) }

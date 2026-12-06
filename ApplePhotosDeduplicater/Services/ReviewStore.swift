@@ -10,10 +10,27 @@ struct ReviewState: Codable {
     var reachedEnd = false
     /// Groups you marked "Not duplicates", by group key.
     var dismissedGroups: Set<String> = []
+    /// Groups you chose to ignore: real near-duplicates you want to keep all of, by group key.
+    var ignoredGroups: Set<String> = []
     /// Model answers, by "<judge>#<group key>", so re-analysing doesn't ask the model again.
     var verdicts: [String: ResolvedVerdict] = [:]
     var batches: [BatchRecord] = []
     var deletions: [DeletionRecord] = []
+
+    init() {}
+
+    /// Reads every field leniently, so state saved by an older version (missing newer fields) still loads.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cursor = try c.decodeIfPresent(Date.self, forKey: .cursor)
+        cursorScope = try c.decodeIfPresent(String.self, forKey: .cursorScope)
+        reachedEnd = try c.decodeIfPresent(Bool.self, forKey: .reachedEnd) ?? false
+        dismissedGroups = try c.decodeIfPresent(Set<String>.self, forKey: .dismissedGroups) ?? []
+        ignoredGroups = try c.decodeIfPresent(Set<String>.self, forKey: .ignoredGroups) ?? []
+        verdicts = try c.decodeIfPresent([String: ResolvedVerdict].self, forKey: .verdicts) ?? [:]
+        batches = try c.decodeIfPresent([BatchRecord].self, forKey: .batches) ?? []
+        deletions = try c.decodeIfPresent([DeletionRecord].self, forKey: .deletions) ?? []
+    }
 }
 
 struct BatchRecord: Codable, Identifiable, Hashable {

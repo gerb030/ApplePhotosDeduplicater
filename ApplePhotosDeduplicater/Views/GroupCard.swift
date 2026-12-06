@@ -6,6 +6,7 @@ struct GroupCard: View {
     let group: PhotoGroup
 
     private var isDismissed: Bool { session.dismissed.contains { $0.id == group.id } }
+    private var isIgnored: Bool { session.ignored.contains { $0.id == group.id } }
     private var isFocused: Bool { session.focusedGroupID == group.id }
 
     var body: some View {
@@ -27,7 +28,7 @@ struct GroupCard: View {
             RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(isFocused ? Color.accentColor : Color.primary.opacity(0.06), lineWidth: isFocused ? 2 : 1)
         }
-        .opacity(isDismissed ? 0.75 : 1)
+        .opacity(isDismissed || isIgnored ? 0.75 : 1)
     }
 
     private var header: some View {
@@ -47,6 +48,9 @@ struct GroupCard: View {
             Spacer()
             if isDismissed {
                 Button("These Are Duplicates") { session.restore(group) }
+            } else if isIgnored {
+                Button("Review Again") { session.restore(group) }
+                    .help("Bring this group back so you can choose photos to delete")
             } else {
                 if group.isDecided {
                     Button("Clear") { session.clearDecision(group) }
@@ -62,6 +66,8 @@ struct GroupCard: View {
                 }
                 .help("Mark every photo in this group for deletion (D)")
                 .disabled(group.decision == .deleteAll)
+                Button("Ignore") { session.ignore(group) }
+                    .help("Keep every photo in this group and hide it, now and in later batches (I)")
                 Button("Not Duplicates") { session.dismiss(group) }
                     .help("Hide this group, now and in later batches (N)")
             }

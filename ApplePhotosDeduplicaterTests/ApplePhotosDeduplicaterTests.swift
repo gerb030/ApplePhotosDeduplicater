@@ -189,6 +189,16 @@ struct DeletionRecordTests {
         let roundTrip = try decoder.decode(DeletionRecord.self, from: JSONEncoder.iso8601.encode(record))
         #expect(roundTrip.keeperIDs == ["k"])
     }
+
+    @Test func stateSavedBeforeIgnoreExistedStillLoads() throws {
+        let json = #"{"cursor": "2026-12-01T08:00:00Z", "reachedEnd": false, "dismissedGroups": ["g1"], "verdicts": {}, "batches": [], "deletions": []}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let state = try decoder.decode(ReviewState.self, from: Data(json.utf8))
+        #expect(state.cursor != nil)
+        #expect(state.dismissedGroups == ["g1"])
+        #expect(state.ignoredGroups.isEmpty)
+    }
 }
 
 private extension JSONEncoder {

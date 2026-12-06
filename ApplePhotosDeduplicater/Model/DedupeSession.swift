@@ -15,7 +15,7 @@ final class DedupeSession {
     }
 
     enum Filter: Hashable {
-        case all, toReview, marked, dismissed
+        case all, toReview, marked, dismissed, ignored
     }
 
     struct Progress: Equatable {
@@ -31,6 +31,10 @@ final class DedupeSession {
     private(set) var groups: [PhotoGroup] = []
     /// Groups marked "Not duplicates" in this batch.
     private(set) var dismissed: [PhotoGroup] = []
+    /// Groups you chose to ignore (keep every photo) in this batch.
+    private(set) var ignored: [PhotoGroup] = []
+    /// Every group of this batch, including the ones set aside.
+    var allGroups: [PhotoGroup] { groups + dismissed + ignored }
     private(set) var history: [BatchRecord] = []
     private(set) var currentBatchID: UUID?
     /// Thumbnails of grouped photos, by photo id.
@@ -86,6 +90,7 @@ final class DedupeSession {
         case .toReview: groups.filter { !$0.isDecided }
         case .marked: groups.filter { $0.isDecided }
         case .dismissed: dismissed
+        case .ignored: ignored
         }
     }
 
@@ -115,7 +120,7 @@ final class DedupeSession {
         let judges = settings.activeJudges
         guard judges.count == 2 else { return nil }
         var agree = 0, total = 0
-        for group in groups + dismissed {
+        for group in allGroups {
             guard let a = group.verdicts[judges[0]]?.verdict, let b = group.verdicts[judges[1]]?.verdict else { continue }
             total += 1
             if a.bestID == b.bestID { agree += 1 }
@@ -151,6 +156,7 @@ final class DedupeSession {
     private func clearBatch() {
         groups = []
         dismissed = []
+        ignored = []
         images = [:]
         items = []
         measurements = [:]
@@ -291,9 +297,10 @@ final class DedupeSession {
         }
 
         let itemsByID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let existing = Dictionary((groups + dismissed).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        let existing = Dictionary(allGroups.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         var newGroups: [PhotoGroup] = []
         var newDismissed: [PhotoGroup] = []
+        var newIgnored: [PhotoGroup] = []
         for ids in idGroups {
             let key = Grouper.key(for: ids)
             let group = existing[key] ?? PhotoGroup(
@@ -307,15 +314,18 @@ final class DedupeSession {
             }
             if store.state.dismissedGroups.contains(key) {
                 newDismissed.append(group)
+            } else if store.state.ignoredGroups.contains(key) {
+                newIgnored.append(group)
             } else {
                 newGroups.append(group)
             }
         }
-        for (index, group) in (newGroups + newDismissed).enumerated() { group.number = index + 1 }
+        for (index, group) in (newGroups + newDismissed + newIgnored).enumerated() { group.number = index + 1 }
         groups = newGroups
         dismissed = newDismissed
+        ignored = newIgnored
 
-        for group in groups + dismissed {
+        for group in allGroups {
             for photo in group.photos where images[photo.id] == nil {
                 if let jpeg = measurements[photo.id]?.jpeg { images[photo.id] = NSImage(data: jpeg) }
             }
@@ -324,7 +334,7 @@ final class DedupeSession {
             self.focusedGroupID = nil
             focusedPhotoID = nil
         }
-        updateCurrentBatch { $0.groupCount = newGroups.count + newDismissed.count }
+        updateCurrentBatch { $0.groupCount = newGroups.count + newDismissed.count + newIgnored.count }
         startJudging()
     }
 
@@ -445,11 +455,26 @@ final class DedupeSession {
 
     /// "Not duplicates": hide the group, now and in later batches.
     func dismiss(_ group: PhotoGroup) {
+        setAside(group) {
+            dismissed.append(group)
+            store.update { $0.dismissedGroups.insert(group.key) }
+        }
+    }
+
+    /// "Ignore": these are near-duplicates, but keep every photo. Hides the group, now and in later batches.
+    func ignore(_ group: PhotoGroup) {
+        setAside(group) {
+            ignored.append(group)
+            store.update { $0.ignoredGroups.insert(group.key) }
+        }
+    }
+
+    private func setAside(_ group: PhotoGroup, into list: () -> Void) {
+        guard groups.contains(where: { $0.id == group.id }) else { return }
         let index = visibleGroups.firstIndex { $0.id == group.id }
         group.decision = .undecided
         groups.removeAll { $0.id == group.id }
-        dismissed.append(group)
-        store.update { $0.dismissedGroups.insert(group.key) }
+        list()
         // Hand focus to the group that slides into its place, so the list stays where it was.
         if focusedGroupID == group.id {
             let remaining = visibleGroups
@@ -463,11 +488,16 @@ final class DedupeSession {
         }
     }
 
+    /// Brings a group marked "Not duplicates" or ignored back for review.
     func restore(_ group: PhotoGroup) {
         dismissed.removeAll { $0.id == group.id }
+        ignored.removeAll { $0.id == group.id }
         groups.append(group)
         groups.sort { $0.number < $1.number }
-        store.update { $0.dismissedGroups.remove(group.key) }
+        store.update {
+            $0.dismissedGroups.remove(group.key)
+            $0.ignoredGroups.remove(group.key)
+        }
     }
 
     /// Discards every mark in this batch.
@@ -545,7 +575,7 @@ final class DedupeSession {
     }
 
     var focusedGroup: PhotoGroup? {
-        (groups + dismissed).first { $0.id == focusedGroupID }
+        allGroups.first { $0.id == focusedGroupID }
     }
 
     /// Return: keep only the focused photo and move on to the next group.
@@ -571,6 +601,12 @@ final class DedupeSession {
     func dismissFocused() {
         guard let group = focusedGroup, groups.contains(where: { $0.id == group.id }) else { return }
         dismiss(group)
+        if let next = focusedGroup { focusGroup(next) }
+    }
+
+    func ignoreFocused() {
+        guard let group = focusedGroup, groups.contains(where: { $0.id == group.id }) else { return }
+        ignore(group)
         if let next = focusedGroup { focusGroup(next) }
     }
 }

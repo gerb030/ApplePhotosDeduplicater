@@ -11,6 +11,7 @@ struct SidebarView: View {
                 row("To Review", "circle.dashed", session.groups.filter { !$0.isDecided }.count, .toReview)
                 row("Decided", "checkmark.circle", session.groups.filter(\.isDecided).count, .marked)
                 row("Not Duplicates", "xmark.circle", session.dismissed.count, .dismissed)
+                row("Ignored", "eye.slash", session.ignored.count, .ignored)
             }
             Section("History") {
                 if session.history.isEmpty {

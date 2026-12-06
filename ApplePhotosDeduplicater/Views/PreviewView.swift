@@ -8,7 +8,7 @@ struct PreviewView: View {
     @State private var image: NSImage?
 
     private var group: PhotoGroup? {
-        (session.groups + session.dismissed).first { $0.photos.contains { $0.id == photoID } }
+        session.allGroups.first { $0.photos.contains { $0.id == photoID } }
     }
 
     var body: some View {
